@@ -8,6 +8,8 @@ Cosmonic Control is built on [wasmCloud](https://wasmcloud.com/), an Incubating 
 
 ### Install local Kubernetes environment
 
+If you already completed the [Quickstart](https://cosmonic.com/docs/install-cosmonic-control), continue with [Deploy with Cosmonic Control](#deploy-with-cosmonic-control) on that cluster.
+
 For local Kubernetes development, we recommend [`kind`](https://kind.sigs.k8s.io/) with host ports 80 and 443 forwarded to Traefik's NodePorts (the Cosmonic Control chart deploys Traefik as the edge proxy by default):
 
 ```yaml
@@ -35,45 +37,65 @@ For other local Kubernetes environments (k3d, k3s) and cloud clusters, see the [
 
 ## Install Cosmonic Control
 
-Cosmonic Control is free to get started. Deploy it to Kubernetes with Helm, pre-creating a Traefik Ingress for this demo's host:
-
-```shell
-helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 0.4.3 \
-  --namespace cosmonic-system \
-  --create-namespace \
-  --set 'ingress.hosts[0].host=hello-world.localhost.cosmonic.sh'
-```
-
-Deploy a HostGroup:
-
-```shell
-helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 0.4.3 \
-  --namespace cosmonic-system
-```
+For a new cluster, follow the [repository's installation instructions](../README.md#install-cosmonic-control) to install Cosmonic Control 1.0 and a host group with their local profiles. A host group manages the hosts that run workloads. If Control and a host group are already installed, continue below.
 
 ## Deploy with Cosmonic Control
 
-Deploy this component to a Kubernetes cluster with Cosmonic Control using the shared HTTP trigger chart:
+From `hello-world/`, deploy this component to a Kubernetes cluster with Cosmonic Control using the shared HTTP trigger chart:
 
 ```shell
-helm install hello-world ../../charts/http-trigger -f values.http-trigger.yaml
+helm install hello-world ../charts/http-trigger --namespace default -f values.http-trigger.yaml
 ```
 
 You can also deploy the chart as an OCI artifact with a remote values file:
 
 ```shell
-helm install hello-world --version 0.1.2 oci://ghcr.io/cosmonic-labs/charts/http-trigger -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/hello-world/values.http-trigger.yaml
+helm install hello-world --version 0.2.0 \
+  oci://ghcr.io/cosmonic-labs/charts/http-trigger \
+  --namespace default \
+  -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/hello-world/values.http-trigger.yaml
 ```
 
-## Running on Kubernetes
+The HTTP trigger chart is versioned independently of Cosmonic Control. In the console, open **Workloads**, select the `default` workspace (a Kubernetes namespace), and open **hello-world** to check its status and host.
 
-Connect to the component at <hello-world.localhost.cosmonic.sh>:
+## Route and open Hello World
+
+On the Quickstart's local cluster, apply this Ingress, a Kubernetes routing rule. It sends requests for Hello World's hostname through Traefik to Control's Envoy service, using the same setup as the welcome tour:
 
 ```shell
-curl hello-world.localhost.cosmonic.sh
+cat <<EOF | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hello-world
+  namespace: cosmonic-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: hello-world.localhost.cosmonic.sh
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ingress
+                port:
+                  number: 80
+EOF
 ```
+
+The Ingress belongs in `cosmonic-system`, alongside the `ingress` service, even though the workload is in `default`. This adds the route to the existing Control installation.
+
+Open [http://hello-world.localhost.cosmonic.sh](http://hello-world.localhost.cosmonic.sh), or send a request:
+
+```shell
+curl http://hello-world.localhost.cosmonic.sh
+```
+
+The hostname resolves to `127.0.0.1`. It requires the Quickstart's port 80 mapping to Traefik; for remote clusters or k3s without that mapping, follow the [Quickstart's ingress setup](https://cosmonic.com/docs/install-cosmonic-control#5-deploy-the-welcome-tour).
 
 ## Contents
 

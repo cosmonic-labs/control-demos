@@ -13,6 +13,28 @@ const deploy = `helm install hello-world --version 0.2.0 \\
   oci://ghcr.io/cosmonic-labs/charts/http-trigger \\
   --namespace default \\
   -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/hello-world/values.http-trigger.yaml`;
+const route = `cat <<EOF | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hello-world
+  namespace: cosmonic-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: hello-world.localhost.cosmonic.sh
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ingress
+                port:
+                  number: 80
+EOF`;
 
 const demos = [
   { name: 'Hello World', path: 'hello-world', type: 'Start here', purpose: 'Return a greeting from a small HTTP service.' },
@@ -117,7 +139,11 @@ export function renderPage() {
               <p>Start with <a href="${repo}/blob/main/hello-world/README.md">Hello World</a>, a small HTTP service that returns a greeting. With your terminal connected to the same cluster, deploy it into the <code>default</code> workspace:</p>
               ${command('deploy-hello-world', 'Deploy Hello World', deploy)}
               <p>Return to <strong>Workloads</strong>, select <code>default</code>, and open <strong>hello-world</strong> to check its status and host.</p>
-              <p class="note">To reach the demo in a browser, also route <code>hello-world.localhost.cosmonic.sh</code> through your cluster’s ingress. Follow the <a href="${repo}/blob/main/hello-world/README.md">Hello World README</a> and the <a href="${quickstart}">Quickstart’s ingress setup</a>.</p>
+              <p>On the Quickstart’s local cluster, add an <strong>Ingress</strong>, a Kubernetes routing rule, for Hello World. This sends its hostname through Traefik to Control’s Envoy service, just like the welcome tour:</p>
+              ${command('route-hello-world', 'Route Hello World', route)}
+              <p>The Ingress goes in <code>cosmonic-system</code>, alongside the <code>ingress</code> service. It adds the route to your existing Control installation.</p>
+              <p>Open <a href="http://hello-world.localhost.cosmonic.sh" target="_blank" rel="noopener noreferrer">http://hello-world.localhost.cosmonic.sh<span class="sr-only"> (new tab)</span></a> to see the greeting.</p>
+              <p class="note">The hostname resolves to <code>127.0.0.1</code> and uses the Quickstart’s port 80 mapping to Traefik. For another cluster, follow the <a href="${repo}/blob/main/hello-world/README.md#route-and-open-hello-world">Hello World routing instructions</a> and the <a href="${quickstart}">Quickstart’s ingress setup</a>.</p>
             </div>
           </li>
         </ol>

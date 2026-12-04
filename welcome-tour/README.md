@@ -159,3 +159,7 @@ To remove the host group and Control installation as well:
 helm uninstall hostgroup --namespace cosmonic-system
 helm uninstall cosmonic-control --namespace cosmonic-system
 ```
+
+## Release a new image
+
+The `Publish the welcome tour` workflow builds this component and pushes it to `ghcr.io/cosmonic-labs/components/welcome-tour`. Push a tag named `welcome-tour-v<version>`, such as `welcome-tour-v1.0.1`, and the image is tagged with that version. You can also run the workflow by hand from the Actions tab and enter the version. Afterwards, set the same tag in `values.http-trigger.yaml` and in the install commands in this README.

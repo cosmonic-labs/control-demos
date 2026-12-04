@@ -60,34 +60,20 @@ The HTTP trigger chart is versioned independently of Cosmonic Control. In the co
 
 ## Route and open Hello World
 
-On the Quickstart's local cluster, apply this Ingress, a Kubernetes routing rule. It sends requests for Hello World's hostname through Traefik to Control's Envoy service, using the same setup as the welcome tour:
+On the Quickstart's local cluster, add Hello World's hostname to the Control chart's managed `ingress.hosts`. The chart creates the route in `cosmonic-system` and selects the correct Envoy backend, including TLS under the 1.0 defaults.
+
+Check the existing hosts first with `helm get values cosmonic-control --namespace cosmonic-system -o yaml`. Helm replaces the host list when you set it, so include every existing host. This command keeps the Quickstart's welcome-tour host and adds Hello World; if you have other hosts, include those too:
 
 ```shell
-cat <<EOF | kubectl apply -f -
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: hello-world
-  namespace: cosmonic-system
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: hello-world.localhost.cosmonic.sh
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: ingress
-                port:
-                  number: 80
-EOF
+helm upgrade cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
+  --version 1.0.0 \
+  --namespace cosmonic-system \
+  --reuse-values \
+  --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh' \
+  --set 'ingress.hosts[1].host=hello-world.localhost.cosmonic.sh'
 ```
 
-The Ingress belongs in `cosmonic-system`, alongside the `ingress` service, even though the workload is in `default`. This adds the route to the existing Control installation.
+`--reuse-values` preserves the installation's other settings, including its profile and console configuration. The chart manages the Ingress in the Control release namespace even though the workload is in `default`.
 
 Open [http://hello-world.localhost.cosmonic.sh](http://hello-world.localhost.cosmonic.sh), or send a request:
 

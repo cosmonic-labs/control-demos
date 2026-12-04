@@ -37,18 +37,25 @@ For other local Kubernetes environments (k3d, k3s), cloud clusters, and producti
 
 ### Install Cosmonic Control
 
-Cosmonic Control is free to get started. Deploy with Helm:
+Pull both Cosmonic Control 1.0 charts to extract their packaged local profiles:
+
+```shell
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+```
+
+Install with the local profile, which runs one replica of each service on the single-node cluster. This profile is for demos and development; Nexus data is lost when its pod restarts. Enable the console and its ingress:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
   --version 1.0.0 \
   --namespace cosmonic-system \
   --create-namespace \
+  -f cosmonic-control/values.local.yaml \
   --set console.enabled=true \
   --set console.ingress.enabled=true \
   --set ingress.enabled=true \
-  --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh' \
-  --set 'ingress.hosts[1].host=hello-world.localhost.cosmonic.sh'
+  --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh'
 ```
 
 Deploy a host group, which manages the hosts that run workloads:
@@ -56,10 +63,11 @@ Deploy a host group, which manages the hosts that run workloads:
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
   --version 1.0.0 \
-  --namespace cosmonic-system
+  --namespace cosmonic-system \
+  -f cosmonic-control-hostgroup/values.local.yaml
 ```
 
-When installing a demo below, pass the demo's host to the cosmonic-control install via `--set 'ingress.hosts[N].host=<demo>.localhost.cosmonic.sh'` so Traefik routes external traffic for that host to Envoy. `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
+The install above routes the welcome tour. To add a demo to an existing installation, apply an Ingress that sends its hostname through Traefik to Control's Envoy service, as shown in the [Hello World routing instructions](hello-world/README.md#route-and-open-hello-world). `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
 
 The local install above enables the read-only [Control console](http://console.localhost.cosmonic.sh). For the admin password, the port-forward alternative, and the tour deployment, follow the [welcome tour README](welcome-tour/README.md).
 

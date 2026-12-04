@@ -21,18 +21,25 @@ kind create cluster --config=kind-config.yaml
 
 For k3d, other clusters, and production configuration, follow the [Quickstart](https://cosmonic.com/docs/install-cosmonic-control).
 
-Install Cosmonic Control 1.0 with the console and local ingress enabled:
+Pull both Cosmonic Control 1.0 charts to extract their packaged local profiles:
+
+```shell
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+```
+
+Install with the local profile, which runs one replica of each service on the single-node cluster. This profile is for demos and development; Nexus data is lost when its pod restarts. Enable the console and its ingress:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
   --version 1.0.0 \
   --namespace cosmonic-system \
   --create-namespace \
+  -f cosmonic-control/values.local.yaml \
   --set console.enabled=true \
   --set console.ingress.enabled=true \
   --set ingress.enabled=true \
-  --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh' \
-  --set 'ingress.hosts[1].host=hello-world.localhost.cosmonic.sh'
+  --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh'
 ```
 
 Create a host group, which manages the hosts that run workloads:
@@ -40,7 +47,8 @@ Create a host group, which manages the hosts that run workloads:
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
   --version 1.0.0 \
-  --namespace cosmonic-system
+  --namespace cosmonic-system \
+  -f cosmonic-control-hostgroup/values.local.yaml
 ```
 
 ## Deploy the tour
@@ -142,6 +150,7 @@ Remove the tour and, if you deployed it, Hello World:
 ```shell
 helm uninstall welcome-tour --namespace default
 helm uninstall hello-world --namespace default
+kubectl delete ingress hello-world --namespace cosmonic-system --ignore-not-found
 ```
 
 To remove the host group and Control installation as well:

@@ -1,6 +1,11 @@
 {
-  "watch": ["src"],
-  "ext": "ts",
+  "watch": [
+    "src",
+    "assets",
+    "cosmonic-control.png",
+    "rollup.config.mjs"
+  ],
+  "ext": "ts,js,css,png,woff2,mjs",
   "delay": 1000,
   "exec": "wash dev"
 }

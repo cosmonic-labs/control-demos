@@ -1,131 +1,165 @@
-# Welcome Tour for Cosmonic Control
+# Welcome tour for Cosmonic Control 1.0
 
-This Wasm component introduces users to the core features of Cosmonic Control. It is built on [Hono](https://hono.dev) and based on the [HTTP Server with Hono wasmCloud example](https://github.com/wasmCloud/typescript/tree/main/examples/components/http-server-with-hono).
+The welcome tour is the first workload deployed by the [Cosmonic Control Quickstart](https://cosmonic.com/docs/install-cosmonic-control). A workload is an application managed by Control. This TypeScript component serves the tour through [Hono](https://hono.dev) and the WebAssembly System Interface (WASI) HTTP interface.
 
-The component serves a web app that embeds all assets (fonts, images, SVGs) directly in the binary — no runtime file loading required. It guides users through deploying another component (Blobby), viewing metrics in Perses, and exploring further resources.
+The tour helps you:
 
-### Install local Kubernetes environment
+1. Open the Control console and sign in.
+2. Find `welcome-tour`, its workspace (a Kubernetes namespace), and the host running it.
+3. Deploy Hello World, then explore the other [control-demos](https://github.com/cosmonic-labs/control-demos).
 
-For local Kubernetes development, we recommend [`kind`](https://kind.sigs.k8s.io/) with host ports 80 and 443 forwarded to Traefik's NodePorts (the Cosmonic Control chart deploys Traefik as the edge proxy by default):
+The page embeds its logo, Work Sans font, CSS, and copy-button script in the component. It makes no external asset requests. It follows your system's light or dark theme, supports phone layouts and keyboard navigation, and disables its single entrance animation when reduced motion is requested. All instructions and links work without JavaScript; JavaScript adds command copying.
 
-```yaml
-# kind-config.yaml
-kind: Cluster
-apiVersion: kind.x-k8s.io/v1alpha4
-nodes:
-  - role: control-plane
-    extraPortMappings:
-      - containerPort: 30080
-        hostPort: 80
-        protocol: TCP
-      - containerPort: 30443
-        hostPort: 443
-        protocol: TCP
-```
+## Install on a local cluster
 
-The following command downloads the `kind-config.yaml` from this repository and creates a cluster from it:
+You need Kubernetes, Helm, and `kubectl`. For a local kind cluster, the repository's [kind configuration](../kind-config.yaml) maps ports 80 and 443 to the chart's Traefik ports:
 
 ```shell
-curl -fLO https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/kind-config.yaml && kind create cluster --config=kind-config.yaml && rm kind-config.yaml
+# From the control-demos repository root:
+kind create cluster --config=kind-config.yaml
 ```
 
-For other local Kubernetes environments (k3d, k3s) and cloud clusters, see the [Cosmonic Control documentation](https://docs.cosmonic.com/install-cosmonic-control).
+For k3d, other clusters, and production configuration, follow the [Quickstart](https://cosmonic.com/docs/install-cosmonic-control).
 
-## Install Cosmonic Control
+Pull both Cosmonic Control 1.0 charts to extract their packaged local profiles:
 
-Cosmonic Control is free to get started. Deploy it to Kubernetes with Helm, pre-creating a Traefik Ingress for the welcome-tour host:
+```shell
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+```
+
+Install with the local profile, which runs one replica of each service on the single-node cluster. This profile is for demos and development; Nexus data is lost when its pod restarts. Enable the console and its ingress:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 0.4.3 \
+  --version 1.0.0 \
   --namespace cosmonic-system \
   --create-namespace \
+  -f cosmonic-control/values.local.yaml \
+  --set console.enabled=true \
+  --set console.ingress.enabled=true \
+  --set ingress.enabled=true \
   --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh'
 ```
 
-Deploy a HostGroup:
+Create a host group, which manages the hosts that run workloads:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 0.4.3 \
-  --namespace cosmonic-system
+  --version 1.0.0 \
+  --namespace cosmonic-system \
+  -f cosmonic-control-hostgroup/values.local.yaml
 ```
 
-## Deploy with Cosmonic Control
+## Deploy the tour
 
-Deploy this component to a Kubernetes cluster with Cosmonic Control using the shared HTTP trigger chart:
+From `welcome-tour/`, use the shared HTTP trigger chart:
 
 ```shell
-helm install welcome-tour ../charts/http-trigger -f values.http-trigger.yaml
+helm install welcome-tour ../charts/http-trigger \
+  --namespace default \
+  -f values.http-trigger.yaml
 ```
 
-You can also deploy the chart as an OCI artifact with a remote values file:
+Or use the published chart and values, as the Quickstart does:
 
 ```shell
-helm install welcome-tour --version 0.1.2 oci://ghcr.io/cosmonic-labs/charts/http-trigger -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/welcome-tour/values.http-trigger.yaml
+helm install welcome-tour --version 0.2.0 \
+  oci://ghcr.io/cosmonic-labs/charts/http-trigger \
+  --namespace default \
+  -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/welcome-tour/values.http-trigger.yaml
 ```
 
-## Running the Kubernetes demo
+The HTTP trigger chart is independently versioned at `0.2.0`. The tour image is `ghcr.io/cosmonic-labs/components/welcome-tour:1.0.0`. The chart continues to create the `welcome-tour` WorkloadDeployment and HTTPTrigger; the tour keeps its existing hostname and logging interface.
 
-Open browser to <http://welcome-tour.localhost.cosmonic.sh> to see the tour.
+Open [http://welcome-tour.localhost.cosmonic.sh](http://welcome-tour.localhost.cosmonic.sh). The local hostnames resolve to `127.0.0.1` and require the local cluster's port mapping. For another cluster, use the Quickstart's ingress setup.
 
-## Cleaning up
+## Open the console
 
-```bash
-helm uninstall welcome-tour
-```
-```bash
-helm uninstall hostgroup -n cosmonic-system
-```
-```bash
-helm uninstall cosmonic-control -n cosmonic-system
-```
-```bash
-kubectl delete ns cosmonic-system
-```
-
-## Contents
-
-In addition to the standard elements of a TypeScript project, the directory includes the following files and directories:
-
-- `values.http-trigger.yaml`: Helm values for the shared HTTP trigger chart
-- `nodemon.json`: Configures `nodemon` to watch `src/` and re-run `wash dev` on changes
-- `logo-wasmCloud.svg`: wasmCloud wordmark embedded as a base64 data URI in the footer
-- `cosmonic-control.png`: Cosmonic Control logo embedded as a base64 data URI in the header
-- `wit/`: Directory for WebAssembly Interface Type (WIT) packages that define interfaces
-
-## Building Locally
-
-Before starting, ensure that you have the following installed:
-
-- [`node` - NodeJS runtime](https://nodejs.org) (see `.nvmrc` for version)
-- [`npm` - Node Package Manager (NPM)](https://github.com/npm/cli) manages packages for the NodeJS ecosystem
-- [`wash` - wasmCloud Shell](https://github.com/wasmCloud/wash) for developing and building components
-
-### Developing with `wash`
-
-Clone the [cosmonic-labs/control-demos repository](https://github.com/cosmonic-labs/control-demos):
+Open [http://console.localhost.cosmonic.sh](http://console.localhost.cosmonic.sh). Sign in as `admin` using the generated password:
 
 ```shell
-git clone https://github.com/cosmonic-labs/control-demos.git
+kubectl -n cosmonic-system get secret control-console-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-Change directory to `welcome-tour`:
+Without console ingress, or for another cluster, leave this running in a terminal:
+
+```shell
+kubectl -n cosmonic-system port-forward svc/control-console 8080:80
+```
+
+Then open [http://localhost:8080](http://localhost:8080). This assumes the chart's default service port, generated credentials, and `cosmonic-system` installation namespace. The console must be enabled; it is off by default. Custom authentication or namespaces require the corresponding credentials or namespace.
+
+The console is read-only. Every signed-in user can see the whole cluster in 1.0. Open **Workloads**, select the `default` workspace (or the namespace where you deployed the tour), and open **welcome-tour**. Select **Instances** and follow the **Host** link to the host running the page. **Workload activity** opens the embedded Perses dashboard when enabled.
+
+## Build locally
+
+Use Node.js, npm, and [`wash`](https://github.com/wasmCloud/wash). The package scripts use the repository's existing Rollup, TypeScript, and `jco` toolchain. Generated output is ignored by Git.
+
+An offline build uses the checked-in `wit/deps/` interfaces and cached npm dependencies:
 
 ```shell
 cd welcome-tour
+npm ci --offline
+npm run build:offline
 ```
 
-Install dependencies and start a development loop with file watching:
+If your npm cache is empty, run `npm ci` with network access. To fetch interface dependencies again and run the full build:
 
 ```shell
-npm install && npm run dev
+npm run build
 ```
 
-Or start `wash dev` directly without file watching:
+The component is written to `dist/cosmonic_control_welcome_tour.wasm`. The offline script runs the same `generate:types`, `build:ts`, and `build:js` scripts as the full build, without deleting and fetching the checked-in interface dependencies.
+
+### Render a static preview
 
 ```shell
-wash dev
+npm run preview
+# Or choose the output file:
+npm run preview -- /tmp/tour-preview.html
 ```
 
-Navigate to [127.0.0.1:8000](http://127.0.0.1:8000).
+Open the HTML file in a browser. It uses the same page renderer and asset pipeline as the component and needs no adjacent assets or server. The preview omits only the WASI request adapter. Browser theme emulation can exercise both color schemes; narrow the viewport to check phone layouts.
+
+### Develop with a running component
+
+```shell
+npm run dev
+```
+
+This runs `wash dev` through nodemon. Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The watcher covers page source, styles, scripts, and embedded assets.
+
+## Source layout
+
+- `src/index.ts`: Hono routes, WASI logging, and the existing request adapter.
+- `src/page.ts`: Tour copy, commands, demo links, and HTML renderer.
+- `src/styles.css`: Console brand palette, responsive layout, themes, focus styles, and reduced motion support.
+- `src/client.js`: Command copying, HTTP fallback, and accessible success or failure feedback.
+- `cosmonic-control.png`: Existing Cosmonic Control logo, embedded at build time.
+- `assets/work-sans-latin.woff2`: Work Sans variable font, weights 300–800, embedded at build time. See [its SIL Open Font License](assets/OFL-Work-Sans.txt).
+- `rollup.config.mjs`: Bundling and asset inlining, with no runtime filesystem access.
+- `scripts/render-preview.mjs`: Static review output from the same renderer.
+- `values.http-trigger.yaml`: Deployment values consumed by the Quickstart.
+- `wit/`: Component interface definitions.
+
+## Clean up
+
+Remove the tour and, if you deployed it, Hello World:
+
+```shell
+helm uninstall welcome-tour --namespace default
+helm uninstall hello-world --namespace default
+kubectl delete ingress hello-world --namespace cosmonic-system --ignore-not-found
+```
+
+To remove the host group and Control installation as well:
+
+```shell
+helm uninstall hostgroup --namespace cosmonic-system
+helm uninstall cosmonic-control --namespace cosmonic-system
+```
+
+## Release a new image
+
+The `Publish the welcome tour` workflow builds this component and pushes it to `ghcr.io/cosmonic-labs/components/welcome-tour`. Push a tag named `welcome-tour-v<version>`, such as `welcome-tour-v1.0.1`, and the image is tagged with that version. You can also run the workflow by hand from the Actions tab and enter the version. Afterwards, set the same tag in `values.http-trigger.yaml` and in the install commands in this README.

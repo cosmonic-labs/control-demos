@@ -76,7 +76,9 @@ We will use the Argo Application CRD manifests in this directory to define deplo
 * A Cosmonic Control HostGroup
 * A Hello World Wasm component
 
-The sources for Cosmonic Control and the HostGroup will be their Helm charts. Apply the manifests for those first:
+The sources for Cosmonic Control and the HostGroup are their Helm charts, both pinned to `1.0.0` by `spec.source.targetRevision`. Each Application selects the chart's packaged `values.local.yaml` through `spec.source.helm.valueFiles` for this single-node cluster. The local profiles run one replica of each service and disable high-availability scheduling constraints; Nexus data is lost when its pod restarts. The Control Application also sets `ingress.hosts` to route `hello.localhost.cosmonic.sh` through Traefik to Control's Envoy service.
+
+Apply the manifests for those first:
 
 ```shell
 kubectl apply -f control-proj.yaml
@@ -97,36 +99,54 @@ Now let's try a more in-depth GitOps workflow to trigger a Wasm component sync w
 
 ### Deploy the hello-world Argo Application CRD manifest
 
-Modify `hello-proj.yaml` to update the `repoURL` on Line 9 to target your new fork of the control-demos repo:
+Modify `hello-proj.yaml` to update `spec.source.repoURL` to target your new fork of the control-demos repo:
 
 ```diff
 + repoURL: https://github.com/<your-github-namespace>/control-demos.git
 - repoURL: https://github.com/cosmonic-labs/control-demos.git
 ```
 
-The Argo Application is now targeting a manifest file in the `hello-world` directory of your control-demos fork. Let's take a quick look at the component's manifest, which uses the [HTTPTrigger custom resource](https://cosmonic.com/docs/custom-resources/#httptrigger) for simple deployments of HTTP components:
+The Argo Application targets [`hello-world/manifests/component.yaml`](../../hello-world/manifests/component.yaml) in your control-demos fork. The manifest pairs a `WorkloadDeployment`, which runs the component, with a `control.cosmonic.io/v1alpha2` [HTTPTrigger custom resource](https://cosmonic.com/docs/custom-resources/#httptrigger) that routes requests for `hello.localhost.cosmonic.sh` to it. Both resources are in the `default` namespace, and the trigger explicitly names its hostname for compatibility with restricted-namespace routing:
 
 ```yaml
-apiVersion: control.cosmonic.io/v1alpha1
-kind: HTTPTrigger
+apiVersion: runtime.wasmcloud.dev/v1alpha1
+kind: WorkloadDeployment
 metadata:
   name: hello-world
   namespace: default
 spec:
   replicas: 1
-  ingress:
-    host: "hello.localhost.cosmonic.sh"
-    paths:
-      - path: /
-        pathType: Prefix
   template:
     spec:
+      hostInterfaces:
+        - namespace: wasi
+          package: http
+          interfaces:
+            - incoming-handler
+          config:
+            host: hello.localhost.cosmonic.sh
       components:
         - name: http
           image: ghcr.io/cosmonic-labs/control-demos/hello-world:0.1.2
+---
+apiVersion: control.cosmonic.io/v1alpha2
+kind: HTTPTrigger
+metadata:
+  name: hello-world
+  namespace: default
+spec:
+  hostnames:
+    - hello.localhost.cosmonic.sh
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: hello-world
 ```
 
-Don't make any changes at this stage, but note the OCI artifact we're using on Line 17: it's in the `cosmonic-labs` namespace and tagged `0.1.2`.
+Don't make any changes at this stage, but note the OCI artifact in `spec.template.spec.components`: it's in the `cosmonic-labs` namespace and tagged `0.1.2`, matching the [Hello World Helm values](../../hello-world/values.http-trigger.yaml).
 
 Now apply the `hello-proj.yaml` Argo Application CRD manifest from `integrations/argo-cd/`:
 

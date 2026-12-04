@@ -1,0 +1,75 @@
+name: Publish the welcome tour
+
+# Builds the welcome tour component and pushes it to
+# ghcr.io/cosmonic-labs/components/welcome-tour.
+#
+# Release it by pushing a tag such as `welcome-tour-v1.0.1`: the image is
+# tagged with the version after `welcome-tour-v` (here `1.0.1`). Then set the
+# same tag in welcome-tour/values.http-trigger.yaml and the READMEs.
+# A manual run (workflow_dispatch) takes the version as input.
+
+on:
+  push:
+    tags:
+      - "welcome-tour-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to publish, such as 1.0.1"
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="${REF_NAME#welcome-tour-v}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$'; then
+            echo "Not a version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: welcome-tour/package-lock.json
+
+      - name: Setup wash CLI
+        uses: wasmcloud/setup-wash-action@v1.0.0-rc.3
+
+      - name: Build the component
+        working-directory: ./welcome-tour
+        run: |
+          npm ci
+          npm run build
+
+      - name: Push to GHCR
+        working-directory: ./welcome-tour
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          wash oci push --non-interactive \
+            -u "$REGISTRY_USER" -p "$REGISTRY_PASSWORD" \
+            "ghcr.io/cosmonic-labs/components/welcome-tour:${VERSION}" \
+            dist/cosmonic_control_welcome_tour.wasm

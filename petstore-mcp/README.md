@@ -35,13 +35,21 @@ For other local Kubernetes environments (k3d, k3s) and cloud clusters, see the [
 
 ## Install Cosmonic Control
 
-Cosmonic Control is free to get started. Deploy it to Kubernetes with Helm, pre-creating a Traefik Ingress for this demo's host:
+For a new local installation of Cosmonic Control 1.0, pull both charts to extract their packaged local profiles:
+
+```shell
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+```
+
+Install with the local profile for the single-node cluster, pre-creating a Traefik Ingress for this demo's host. This profile is for demos and development; Nexus data is lost when its pod restarts:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 0.4.3 \
+  --version 1.0.0 \
   --namespace cosmonic-system \
   --create-namespace \
+  -f cosmonic-control/values.local.yaml \
   --set 'ingress.hosts[0].host=petstore-mcp.localhost.cosmonic.sh'
 ```
 
@@ -49,8 +57,9 @@ Deploy a HostGroup:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 0.4.3 \
-  --namespace cosmonic-system
+  --version 1.0.0 \
+  --namespace cosmonic-system \
+  -f cosmonic-control-hostgroup/values.local.yaml
 ```
 
 ## Deploy with Cosmonic Control
@@ -58,13 +67,13 @@ helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
 Deploy this component to a Kubernetes cluster with Cosmonic Control using the shared HTTP trigger chart:
 
 ```shell
-helm install petstore-mcp ../../charts/http-trigger -f values.http-trigger.yaml
+helm install petstore-mcp ../charts/http-trigger -f values.http-trigger.yaml
 ```
 
 You can also deploy the chart as an OCI artifact with a remote values file:
 
 ```shell
-helm install petstore-mcp --version 0.1.2 oci://ghcr.io/cosmonic-labs/charts/http-trigger -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/petstore-mcp/values.http-trigger.yaml
+helm install petstore-mcp --version 0.2.0 oci://ghcr.io/cosmonic-labs/charts/http-trigger -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/petstore-mcp/values.http-trigger.yaml
 ```
 
 ## Running on Kubernetes

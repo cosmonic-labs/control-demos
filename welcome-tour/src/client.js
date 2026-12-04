@@ -43,12 +43,13 @@
         button.focus({ preventScroll: true });
         status.textContent = label.replace(/^Copy /, '') + ' copied.';
       } else {
+        // Focus before selecting: focusing afterwards can collapse the range.
+        code.closest('pre').focus({ preventScroll: true });
         const selection = window.getSelection();
         const range = document.createRange();
         range.selectNodeContents(code);
         selection.removeAllRanges();
         selection.addRange(range);
-        code.closest('pre').focus({ preventScroll: true });
         status.textContent = 'Copy unavailable. Command selected; press Control+C or Command+C to copy.';
       }
       button.textContent = copied ? 'Copied ✓' : 'Select & copy';

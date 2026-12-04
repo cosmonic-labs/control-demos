@@ -1,8 +1,22 @@
 // rollup.config.mjs
 import resolve from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
+import ts from 'typescript';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+
+// The TypeScript plugin uses a watch compiler even for one-shot builds. Avoid
+// filesystem watchers there: on restricted macOS filesystems, deferred watcher
+// retries can outlive bundle.close() and keep build/preview processes running.
+// Rollup watch mode still gets TypeScript's normal filesystem watchers.
+const compiler = process.env.ROLLUP_WATCH === 'true' ? ts : {
+  ...ts,
+  sys: {
+    ...ts.sys,
+    watchFile: () => ({ close() {} }),
+    watchDirectory: () => ({ close() {} }),
+  },
+};
 
 // The component serves one HTML response, so assets must be bundled, not fetched.
 function inlineAssets() {
@@ -38,6 +52,7 @@ export default {
   plugins: [
     inlineAssets(),
     typescript({
+      typescript: compiler,
       // Compile TypeScript first
       tsconfig: './tsconfig.json',
       sourceMap: true,

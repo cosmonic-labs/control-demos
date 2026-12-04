@@ -11,7 +11,10 @@ spec:
   source:
     chart: cosmonic-control-hostgroup
     repoURL: ghcr.io/cosmonic
-    targetRevision: 0.4.3
+    targetRevision: 1.0.0
+    helm:
+      valueFiles:
+        - values.local.yaml
   destination:
     name: "in-cluster"
     namespace: cosmonic-system

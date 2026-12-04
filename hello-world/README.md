@@ -58,6 +58,8 @@ helm install hello-world --version 0.2.0 \
 
 The HTTP trigger chart is versioned independently of Cosmonic Control. In the console, open **Workloads**, select the `default` workspace (a Kubernetes namespace), and open **hello-world** to check its status and host.
 
+For GitOps deployment, follow the [Argo CD tutorial](../integrations/argo-cd/README.md). It uses [`manifests/component.yaml`](manifests/component.yaml), which pairs a `WorkloadDeployment` with a `control.cosmonic.io/v1alpha2` HTTPTrigger in `default`. The manifest uses the same `ghcr.io/cosmonic-labs/control-demos/hello-world:0.1.2` image as [`values.http-trigger.yaml`](values.http-trigger.yaml); the Argo tutorial configures its route at `hello.localhost.cosmonic.sh`.
+
 ## Route and open Hello World
 
 On the Quickstart's local cluster, add Hello World's hostname to the Control chart's managed `ingress.hosts`. The chart creates the route in `cosmonic-system` and selects the correct Envoy backend, including TLS under the 1.0 defaults.

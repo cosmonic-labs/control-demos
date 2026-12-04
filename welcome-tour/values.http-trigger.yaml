@@ -1,12 +1,7 @@
 # For the 'http-trigger' helm chart
 components:
   - name: welcome-tour
-    image: ghcr.io/cosmonic-labs/components/welcome-tour:0.2.0
-    localResources:
-      environment:
-        config:
-          consolehost: "http://localhost"
-          consoleport: "8080"
+    image: ghcr.io/cosmonic-labs/components/welcome-tour:1.0.0
 
 ingress:
   host: "welcome-tour.localhost.cosmonic.sh"

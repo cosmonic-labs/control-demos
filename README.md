@@ -1,6 +1,6 @@
-# Cosmonic Control Demos
+# Cosmonic Control demos
 
-This repository contains demos and examples for [Cosmonic Control](https://cosmonic.com/), an enterprise control plane for managing WebAssembly (Wasm) workloads in cloud native environments.
+This repository contains runnable demos for [Cosmonic Control 1.0](https://cosmonic.com/docs), a control plane for running applications in your Kubernetes cluster. Start with the [welcome tour](welcome-tour/README.md) to open the Control console, find your first workload, and deploy another demo.
 
 Cosmonic Control is built on [wasmCloud](https://wasmcloud.com/), an Incubating project at the [Cloud Native Computing Foundation (CNCF)](https://www.cncf.io/).
 
@@ -33,7 +33,7 @@ The following command downloads the `kind-config.yaml` from this repository and 
 curl -fLO https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/kind-config.yaml && kind create cluster --config=kind-config.yaml && rm kind-config.yaml
 ```
 
-For other local Kubernetes environments (k3d, k3s) and cloud clusters, see the [Cosmonic Control documentation](https://docs.cosmonic.com/install-cosmonic-control).
+For other local Kubernetes environments (k3d, k3s), cloud clusters, and production configuration, see the [Quickstart](https://cosmonic.com/docs/install-cosmonic-control).
 
 ### Install Cosmonic Control
 
@@ -41,20 +41,27 @@ Cosmonic Control is free to get started. Deploy with Helm:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 0.4.3 \
+  --version 1.0.0 \
   --namespace cosmonic-system \
-  --create-namespace
+  --create-namespace \
+  --set console.enabled=true \
+  --set console.ingress.enabled=true \
+  --set ingress.enabled=true \
+  --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh' \
+  --set 'ingress.hosts[1].host=hello-world.localhost.cosmonic.sh'
 ```
 
-Deploy a HostGroup:
+Deploy a host group, which manages the hosts that run workloads:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 0.4.3 \
+  --version 1.0.0 \
   --namespace cosmonic-system
 ```
 
 When installing a demo below, pass the demo's host to the cosmonic-control install via `--set 'ingress.hosts[N].host=<demo>.localhost.cosmonic.sh'` so Traefik routes external traffic for that host to Envoy. `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
+
+The local install above enables the read-only [Control console](http://console.localhost.cosmonic.sh). For the admin password, the port-forward alternative, and the tour deployment, follow the [welcome tour README](welcome-tour/README.md).
 
 ## Contents
 
@@ -67,7 +74,7 @@ This repository includes...
 - `hello-world`: "Hello world" Wasm component, built with Rust
 - `hono-swagger-ui`: Wasm component for documenting and testing RESTful APIs, built with TypeScript, Hono, and Swagger UI
 - `http-server`: Wasm component for an HTTP server with multiple endpoints, built with Go
-- `petstore-mcp`: An example of a TypeScript-based MCP server for the Swagger PetStore API, implemented as a Wasm component 
+- `petstore-mcp`: An example of a TypeScript-based MCP server for the Swagger PetStore API, implemented as a Wasm component
 - `welcome-tour`: Wasm component introducing users to the core features of Cosmonic Control, built with TypeScript and Hono
 
 ### Demos
@@ -90,4 +97,4 @@ This repository includes a Makefile enabling simplified usage of Helm commands f
 
 For more information on Cosmonic Control, visit [cosmonic.com](https://cosmonic.com/) and the [Cosmonic Control documentation](https://cosmonic.com/docs/).
 
-For more on building components, see the [Developer Guide](https://cosmonic.com/docs/developer-guide/developing-webassembly-components) in the Cosmonic Control documentation. 
+For more on building components, see the [Developer Guide](https://cosmonic.com/docs/developer-guide/developing-webassembly-components) in the Cosmonic Control documentation.

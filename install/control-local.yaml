@@ -1,0 +1,25 @@
+# Cosmonic Control on a single-node local cluster (kind, k3d, or k3s):
+# one replica of everything, no persistence for Nexus, the Control console
+# with its ingress route, and a route for the welcome tour. For trials,
+# demos, and development; not highly available.
+#
+#   helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
+#     --version 1.0.2 -n cosmonic-system --create-namespace --wait --timeout 10m \
+#     -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/<ref>/install/control-local.yaml
+nexus:
+  replicas: 1
+  persistence:
+    enabled: false
+operator:
+  replicas: 1
+envoy:
+  replicas: 1
+ingress:
+  traefik:
+    replicas: 1
+  hosts:
+    - host: welcome-tour.localhost.cosmonic.sh
+console:
+  enabled: true
+  ingress:
+    enabled: true

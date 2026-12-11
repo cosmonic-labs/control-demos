@@ -43,15 +43,15 @@ For other local Kubernetes environments (k3d, k3s) and cloud clusters, see the [
 For a new local installation of Cosmonic Control 1.0, pull both charts to extract their packaged local profiles:
 
 ```shell
-helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
-helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.2 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.2 --untar
 ```
 
 Install with the local profile for the single-node cluster, pre-creating a Traefik Ingress for this demo's host. This profile is for demos and development; Nexus data is lost when its pod restarts:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   --create-namespace \
   -f cosmonic-control/values.local.yaml \
@@ -62,7 +62,7 @@ Deploy a HostGroup:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   -f cosmonic-control-hostgroup/values.local.yaml
 ```

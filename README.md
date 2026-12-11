@@ -40,15 +40,15 @@ For other local Kubernetes environments (k3d, k3s), cloud clusters, and producti
 Pull both Cosmonic Control 1.0 charts to extract their packaged local profiles:
 
 ```shell
-helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
-helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.2 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.2 --untar
 ```
 
 Install with the local profile, which runs one replica of each service on the single-node cluster. This profile is for demos and development; Nexus data is lost when its pod restarts. Enable the console and its ingress:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   --create-namespace \
   -f cosmonic-control/values.local.yaml \
@@ -62,12 +62,12 @@ Deploy a host group, which manages the hosts that run workloads:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   -f cosmonic-control-hostgroup/values.local.yaml
 ```
 
-The install above routes the welcome tour. To add a demo to an existing installation, apply an Ingress that sends its hostname through Traefik to Control's Envoy service, as shown in the [Hello World routing instructions](hello-world/README.md#route-and-open-hello-world). `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
+The install above routes the welcome tour. To add a demo to an existing installation, add its hostname to the Control chart's `ingress.hosts` at your installed version, as shown in the [Hello World routing instructions](hello-world/README.md#route-and-open-hello-world). If you can't upgrade the Control release, apply a standalone Ingress to Envoy's `ingress-tls` Service instead, as described in [If you can't upgrade the Control release](hello-world/README.md#if-you-cant-upgrade-the-control-release). `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
 
 The local install above enables the read-only [Control console](http://console.localhost.cosmonic.sh). For the admin password, the port-forward alternative, and the tour deployment, follow the [welcome tour README](welcome-tour/README.md).
 

@@ -11,7 +11,7 @@ spec:
   source:
     chart: cosmonic-control-hostgroup
     repoURL: ghcr.io/cosmonic
-    targetRevision: 1.0.0
+    targetRevision: 1.0.2
     helm:
       valueFiles:
         - values.local.yaml

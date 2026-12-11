@@ -1,75 +1,147 @@
-name: Publish the welcome tour
-
-# Builds the welcome tour component and pushes it to
+# Builds the welcome tour component and publishes it to GHCR as
 # ghcr.io/cosmonic-labs/components/welcome-tour.
 #
-# Release it by pushing a tag such as `welcome-tour-v1.0.1`: the image is
-# tagged with the version after `welcome-tour-v` (here `1.0.1`). Then set the
-# same tag in welcome-tour/values.http-trigger.yaml and the READMEs.
-# A manual run (workflow_dispatch) takes the version as input.
+# The `version` in welcome-tour/package.json is the release version. A merge to
+# main that bumps it publishes that version. A pull request that changes the
+# tour's build inputs without a bump fails, so the registry and the repository
+# cannot drift. welcome-tour/values.http-trigger.yaml must deploy the same
+# version, because the Quickstart installs whatever it names.
+#
+# To release: bump the version with `npm version patch --no-git-tag-version`
+# in welcome-tour/, set the same tag in values.http-trigger.yaml and the README,
+# and merge.
+#
+# The checks live in .github/scripts/welcome-tour/release.mjs and run locally:
+#   node .github/scripts/welcome-tour/release.mjs check --base origin/main
+name: Publish the welcome tour
 
 on:
   push:
-    tags:
-      - "welcome-tour-v*"
+    branches: [main]
+    paths:
+      - "welcome-tour/**"
+      - ".github/scripts/welcome-tour/**"
+      - ".github/workflows/welcome-tour.yml"
+  pull_request:
+    paths:
+      - "welcome-tour/**"
+      - ".github/scripts/welcome-tour/**"
+      - ".github/workflows/welcome-tour.yml"
+  # Retries a main run that failed before it published. Publishes the version
+  # in package.json, and only if it is not in the registry yet.
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Image tag to publish, such as 1.0.1"
-        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Let main runs finish: cancelling one mid-publish could leave a pushed
+  # version without its attestation.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/cosmonic-labs/components/welcome-tour
+  WASH_VERSION: v2.9.0
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
-
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      action: ${{ steps.check.outputs.action }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The bump check diffs against the pull request's base.
+          fetch-depth: 0
 
-      - name: Work out the version
-        id: version
+      - name: Check the version
+        id: check
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          REF_NAME: ${{ github.ref_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ -n "$INPUT_VERSION" ]; then
-            version="$INPUT_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            node .github/scripts/welcome-tour/release.mjs check --base "origin/${BASE_REF}"
           else
-            version="${REF_NAME#welcome-tour-v}"
+            node .github/scripts/welcome-tour/release.mjs check
           fi
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$'; then
-            echo "Not a version: $version" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: welcome-tour/package-lock.json
 
-      - name: Setup wash CLI
-        uses: wasmcloud/setup-wash-action@v1.0.0-rc.3
+      # npm run build fetches the WIT dependencies with wash.
+      - uses: wasmCloud/setup-wash-action@47756fa211cc82f392c57e39504f43ef46fc0b3e # v2.1.0
+        with:
+          wash-version: ${{ env.WASH_VERSION }}
 
       - name: Build the component
-        working-directory: ./welcome-tour
+        working-directory: welcome-tour
         run: |
           npm ci
           npm run build
 
-      - name: Push to GHCR
-        working-directory: ./welcome-tour
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: welcome-tour
+          path: welcome-tour/dist/cosmonic_control_welcome_tour.wasm
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.repository == 'cosmonic-labs/control-demos' &&
+      github.ref == 'refs/heads/main' &&
+      needs.build.outputs.action == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # attest-build-provenance signs with a Sigstore certificate issued
+      # against the job's OIDC token (id-token), stores the attestation with
+      # GitHub (attestations) and records the artifact (artifact-metadata).
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: welcome-tour
+          path: dist
+
+      - uses: wasmCloud/setup-wash-action@47756fa211cc82f392c57e39504f43ef46fc0b3e # v2.1.0
+        with:
+          wash-version: ${{ env.WASH_VERSION }}
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        id: push
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-          REGISTRY_USER: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          wash oci push --non-interactive \
-            -u "$REGISTRY_USER" -p "$REGISTRY_PASSWORD" \
-            "ghcr.io/cosmonic-labs/components/welcome-tour:${VERSION}" \
-            dist/cosmonic_control_welcome_tour.wasm
+          out=$(wash oci push --output json "${IMAGE}:${VERSION}" dist/cosmonic_control_welcome_tour.wasm)
+          echo "$out"
+          digest=$(echo "$out" | jq -er '.data.digest | select(test("^sha256:[0-9a-f]{64}$"))') || {
+            echo "::error::wash oci push reported no digest"
+            exit 1
+          }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "::notice::published ${IMAGE}:${VERSION} (${digest})"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

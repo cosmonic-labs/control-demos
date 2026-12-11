@@ -162,4 +162,23 @@ helm uninstall cosmonic-control --namespace cosmonic-system
 
 ## Release a new image
 
-The `Publish the welcome tour` workflow builds this component and pushes it to `ghcr.io/cosmonic-labs/components/welcome-tour`. Push a tag named `welcome-tour-v<version>`, such as `welcome-tour-v1.0.1`, and the image is tagged with that version. You can also run the workflow by hand from the Actions tab and enter the version. Afterwards, set the same tag in `values.http-trigger.yaml` and in the install commands in this README.
+The `version` in `package.json` is the image version. The `Publish the welcome tour` workflow builds the component on every pull request that touches `welcome-tour/`. When a version bump merges to `main`, the workflow publishes the component to `ghcr.io/cosmonic-labs/components/welcome-tour:<version>` with a build provenance attestation.
+
+To release a change:
+
+1. From `welcome-tour/`, bump the version. This also updates `package-lock.json`:
+
+   ```shell
+   npm version patch --no-git-tag-version
+   ```
+
+2. Set the same tag in `values.http-trigger.yaml` and in the image reference under [Deploy the tour](#deploy-the-tour).
+3. Open a pull request and merge it.
+
+A pull request fails if it changes files that go into the image but keeps a version that's already published, or if `values.http-trigger.yaml` doesn't match `package.json`. Changes limited to this README, `values.http-trigger.yaml`, `nodemon.json` or `scripts/` don't need a bump. To run the same check locally, from the repository root:
+
+```shell
+node .github/scripts/welcome-tour/release.mjs check --base origin/main
+```
+
+If a `main` run fails before it publishes, rerun it, or run the workflow from the Actions tab. It publishes only a version that isn't in the registry yet.

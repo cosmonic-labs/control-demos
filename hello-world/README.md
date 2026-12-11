@@ -122,7 +122,7 @@ In addition to the standard elements of a Rust project, the template directory i
 
 - `wit/`: Directory for WebAssembly Interface Type (WIT) packages that define interfaces
 
-There is also a GitHub Workflow `hello-world.yml` in the `.github/workflows` directory at the root of `control-demos` that is triggered on release. This workflow uses the [`setup-wash` GitHub Action](https://github.com/wasmCloud/setup-wash-action) to build the component and push an OCI artifact to GHCR. The workflow should work in your own fork and can be adapted for other Rust-based Wasm components with minimal changes. 
+There is also a GitHub Workflow `hello-world.yml` in the `.github/workflows` directory at the root of `control-demos` that is triggered on release. This workflow uses the [`setup-wash` GitHub Action](https://github.com/wasmCloud/setup-wash-action) to build the component and push an OCI artifact to GHCR. The workflow should work in your own fork and can be adapted for other Rust-based Wasm components with minimal changes. The [Argo CD tutorial](../integrations/argo-cd/README.md) uses it. In `cosmonic-labs/control-demos` itself, Hello World is published by the `components` workflow when its image tag is bumped; see [Publish a component](../README.md#publish-a-component).
 
 ## Build Dependencies
 

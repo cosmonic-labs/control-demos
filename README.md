@@ -93,6 +93,39 @@ This repository includes...
 
 - `kind-config.yaml`: Configuration file for local Kubernetes clusters with [`kind`](https://kind.sigs.k8s.io/)
 
+## Publish a component
+
+The `components` workflow ([`.github/workflows/components.yml`](.github/workflows/components.yml)) builds `blobstore-nats`, `hello-world`, `hono-swagger-ui`, `http-server` and `welcome-tour`, the components listed in [`.github/components.json`](.github/components.json). `blobby` and `petstore-mcp` deploy images built elsewhere.
+
+The image tag in a component's `values.http-trigger.yaml` is its release version. On every pull request that touches a component, the workflow builds it, validates it with `wasm-tools`, checks that it still exports its HTTP handler, and generates an SBOM. When a merge to `main` bumps a component's tag, the workflow does the following:
+
+1. Publishes the component to that tag in GHCR.
+2. Attaches a signed build provenance attestation and an SPDX SBOM attestation.
+3. Pulls the image back, checks that the bytes match the build, and verifies both attestations with `gh attestation verify`.
+
+The workflow never overwrites a published version. A pull request fails in either of these cases:
+
+- It changes a component's source but keeps a tag that's already published. Changes to `README.md`, `values.http-trigger.yaml`, `manifests/` and `images/` don't need a bump.
+- Any file in the repository, such as a manifest, the chart's test values or a README, names the component's image at a different tag.
+
+To release a change to a component:
+
+1. Bump the tag in its `values.http-trigger.yaml` and everywhere else the old tag appears. `git grep <image>:` lists every place.
+2. Open a pull request and merge it.
+
+To run the same checks locally, from the repository root:
+
+```shell
+node .github/scripts/components/release.mjs plan
+node .github/scripts/components/release.mjs check welcome-tour --base origin/main
+```
+
+To add a component, list it in `.github/components.json` and add its directory to the workflow's `paths` filters. The `plan` job fails if a directory is missing. To check that a published image came from this repository:
+
+```shell
+gh attestation verify oci://ghcr.io/cosmonic-labs/components/welcome-tour:<tag> --repo cosmonic-labs/control-demos
+```
+
 ## Makefile
 
 This repository includes a Makefile enabling simplified usage of Helm commands from a local download of this repository using `make`:

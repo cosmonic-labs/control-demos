@@ -1,0 +1,292 @@
+# Builds the components listed in .github/components.json and publishes them
+# to GHCR with signed build provenance and SBOM attestations.
+#
+# Each component's image and release version come from the image line in its
+# values.http-trigger.yaml, which is what the READMEs and the Quickstart
+# deploy. A merge to main that bumps that tag publishes it. A pull request
+# that changes a component's build inputs without a bump fails, and so does
+# any file that refers to a component's image at another tag, so the registry
+# and the repository cannot drift.
+#
+# To add a component, list it in .github/components.json and add its
+# directory to the paths below; the plan job fails if one is missing.
+#
+# The checks live in .github/scripts/components/release.mjs and run locally:
+#   node .github/scripts/components/release.mjs plan
+#   node .github/scripts/components/release.mjs check welcome-tour --base origin/main
+name: components
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "blobstore-nats/**"
+      - "hello-world/**"
+      - "hono-swagger-ui/**"
+      - "http-server/**"
+      - "welcome-tour/**"
+      - ".github/components.json"
+      - ".github/scripts/components/**"
+      - ".github/workflows/components.yml"
+  pull_request:
+    paths:
+      - "blobstore-nats/**"
+      - "hello-world/**"
+      - "hono-swagger-ui/**"
+      - "http-server/**"
+      - "welcome-tour/**"
+      - ".github/components.json"
+      - ".github/scripts/components/**"
+      - ".github/workflows/components.yml"
+      # Other files that may refer to a component's image.
+      - "charts/**"
+      - "integrations/**"
+      - "README.md"
+  # Retries a main run that failed before it published. Publishes only
+  # versions that are not in the registry yet.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Let main runs finish: cancelling one mid-publish could leave a pushed
+  # version without its attestations.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+env:
+  # Toolchains are pinned so a rebuild of the same source produces the same
+  # imports. Bump deliberately, together with the components' versions.
+  RUST_VERSION: "1.97.1"
+  NODE_VERSION: "22"
+  TINYGO_VERSION: "0.38.0"
+  TINYGO_SHA256: "b9a80c543d4033674d93cb6b43f793341cd3a57a22c5bd8bd4685de055bae8da"
+  WASH_VERSION: v2.9.0
+  WASM_TOOLS_VERSION: 1.258.0
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every component and list them
+        id: plan
+        run: node .github/scripts/components/release.mjs plan
+
+  build:
+    name: build ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The bump check diffs against the pull request's base.
+          fetch-depth: 0
+
+      - name: Check the version
+        env:
+          NAME: ${{ matrix.name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            node .github/scripts/components/release.mjs check "$NAME" --base "origin/${BASE_REF}"
+          else
+            node .github/scripts/components/release.mjs check "$NAME"
+          fi
+
+      - name: Install Rust
+        if: matrix.toolchain == 'rust'
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-wasip2
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Install Node
+        if: matrix.toolchain == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.path }}/package-lock.json
+
+      - name: Install Go
+        if: matrix.toolchain == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.path }}/go.mod
+          cache-dependency-path: ${{ matrix.path }}/go.sum
+
+      - name: Install TinyGo
+        if: matrix.toolchain == 'go'
+        working-directory: ${{ runner.temp }}
+        run: |
+          deb="tinygo_${TINYGO_VERSION}_amd64.deb"
+          curl -fsSLO "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/${deb}"
+          echo "${TINYGO_SHA256}  ${deb}" | sha256sum -c -
+          sudo dpkg -i "${deb}"
+          tinygo version
+
+      - uses: wasmCloud/setup-wash-action@47756fa211cc82f392c57e39504f43ef46fc0b3e # v2.1.0
+        with:
+          wash-version: ${{ env.WASH_VERSION }}
+
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
+        with:
+          version: ${{ env.WASM_TOOLS_VERSION }}
+
+      - name: Build the component
+        id: build
+        working-directory: ${{ matrix.path }}
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          component=$(wash build --output json | jq -er '.data.component_path')
+          mkdir -p "${RUNNER_TEMP}/out"
+          cp "$component" "${RUNNER_TEMP}/out/${NAME}.wasm"
+          sha256sum "${RUNNER_TEMP}/out/${NAME}.wasm"
+
+      # Losing the export is a deployment failure with an opaque message, so
+      # catch it here as a build failure with an obvious one.
+      - name: Validate the component
+        env:
+          COMPONENT: ${{ runner.temp }}/out/${{ matrix.name }}.wasm
+          EXPECT: export ${{ matrix.export }}
+        run: |
+          wasm-tools validate --features all "$COMPONENT"
+          wit=$(wasm-tools component wit "$COMPONENT")
+          echo "$wit" | grep -E '^\s*(import|export) '
+          echo "$wit" | grep -qF -- "$EXPECT" || {
+            echo "::error::the component no longer has '${EXPECT}'"
+            exit 1
+          }
+
+      # An inventory of the dependencies in the component's lockfiles, attested
+      # alongside the image when it is published.
+      - name: Generate the SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: ${{ matrix.path }}
+          format: spdx-json
+          output-file: ${{ runner.temp }}/out/${{ matrix.name }}.spdx.json
+          upload-artifact: false
+          dependency-snapshot: false
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/out/${{ matrix.name }}.wasm
+            ${{ runner.temp }}/out/${{ matrix.name }}.spdx.json
+          if-no-files-found: error
+
+  publish:
+    name: publish ${{ matrix.name }}
+    needs: [plan, build]
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.repository == 'cosmonic-labs/control-demos' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # The attest actions sign with a Sigstore certificate issued against the
+      # job's OIDC token (id-token), store the attestation with GitHub
+      # (attestations) and record the artifact (artifact-metadata).
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check whether this version is already published
+        id: check
+        env:
+          NAME: ${{ matrix.name }}
+        run: node .github/scripts/components/release.mjs check "$NAME"
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: steps.check.outputs.action == 'push'
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/out
+
+      - uses: wasmCloud/setup-wash-action@47756fa211cc82f392c57e39504f43ef46fc0b3e # v2.1.0
+        if: steps.check.outputs.action == 'push'
+        with:
+          wash-version: ${{ env.WASH_VERSION }}
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        if: steps.check.outputs.action == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        id: push
+        if: steps.check.outputs.action == 'push'
+        env:
+          REF: ${{ steps.check.outputs.image }}:${{ steps.check.outputs.version }}
+          COMPONENT: ${{ runner.temp }}/out/${{ matrix.name }}.wasm
+        run: |
+          out=$(wash oci push --output json "$REF" "$COMPONENT")
+          echo "$out"
+          digest=$(echo "$out" | jq -er '.data.digest | select(test("^sha256:[0-9a-f]{64}$"))') || {
+            echo "::error::wash oci push reported no digest"
+            exit 1
+          }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        if: steps.check.outputs.action == 'push'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.check.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        if: steps.check.outputs.action == 'push'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ steps.check.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/out/${{ matrix.name }}.spdx.json
+          push-to-registry: true
+
+      # Pull the component back at the attested digest, the way a consumer
+      # would, and check both that it is the bytes built above and that its
+      # attestations verify against this repository.
+      - name: Verify what landed
+        if: steps.check.outputs.action == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.check.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          COMPONENT: ${{ runner.temp }}/out/${{ matrix.name }}.wasm
+        run: |
+          wash oci pull "${IMAGE}@${DIGEST}" "${RUNNER_TEMP}/pulled.wasm"
+          cmp "$COMPONENT" "${RUNNER_TEMP}/pulled.wasm"
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY" \
+            --predicate-type https://spdx.dev/Document/v2.3
+          echo "::notice::published ${IMAGE}@${DIGEST} with provenance and SBOM attestations"

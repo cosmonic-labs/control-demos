@@ -1,0 +1,36 @@
+{
+  "$comment": "Components that .github/workflows/components.yml builds and publishes. Each one's image and release version come from the image line in <path>/values.http-trigger.yaml. toolchain is rust, node or go. export is an interface the built component must export. ignore lists paths under <path>, besides the defaults in .github/scripts/components/release.mjs, that do not go into the image and so need no version bump.",
+  "components": [
+    {
+      "name": "blobstore-nats",
+      "path": "blobstore-nats",
+      "toolchain": "rust",
+      "export": "wasi:http/incoming-handler"
+    },
+    {
+      "name": "hello-world",
+      "path": "hello-world",
+      "toolchain": "rust",
+      "export": "wasi:http/incoming-handler"
+    },
+    {
+      "name": "hono-swagger-ui",
+      "path": "hono-swagger-ui",
+      "toolchain": "node",
+      "export": "wasi:http/incoming-handler"
+    },
+    {
+      "name": "http-server",
+      "path": "http-server",
+      "toolchain": "go",
+      "export": "wasi:http/incoming-handler"
+    },
+    {
+      "name": "welcome-tour",
+      "path": "welcome-tour",
+      "toolchain": "node",
+      "export": "wasi:http/incoming-handler",
+      "ignore": ["nodemon.json", "scripts/"]
+    }
+  ]
+}

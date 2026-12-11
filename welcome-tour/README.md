@@ -24,15 +24,15 @@ For k3d, other clusters, and production configuration, follow the [Quickstart](h
 Pull both Cosmonic Control 1.0 charts to extract their packaged local profiles:
 
 ```shell
-helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
-helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.2 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.2 --untar
 ```
 
 Install with the local profile, which runs one replica of each service on the single-node cluster. This profile is for demos and development; Nexus data is lost when its pod restarts. Enable the console and its ingress:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   --create-namespace \
   -f cosmonic-control/values.local.yaml \
@@ -46,7 +46,7 @@ Create a host group, which manages the hosts that run workloads:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   -f cosmonic-control-hostgroup/values.local.yaml
 ```
@@ -70,7 +70,7 @@ helm install welcome-tour --version 0.2.0 \
   -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/welcome-tour/values.http-trigger.yaml
 ```
 
-The HTTP trigger chart is independently versioned at `0.2.0`. The tour image is `ghcr.io/cosmonic-labs/components/welcome-tour:1.0.0`. The chart continues to create the `welcome-tour` WorkloadDeployment and HTTPTrigger; the tour keeps its existing hostname and logging interface.
+The HTTP trigger chart is independently versioned at `0.2.0`. The tour image is `ghcr.io/cosmonic-labs/components/welcome-tour:1.0.1`. The chart continues to create the `welcome-tour` WorkloadDeployment and HTTPTrigger; the tour keeps its existing hostname and logging interface.
 
 Open [http://welcome-tour.localhost.cosmonic.sh](http://welcome-tour.localhost.cosmonic.sh). The local hostnames resolve to `127.0.0.1` and require the local cluster's port mapping. For another cluster, use the Quickstart's ingress setup.
 

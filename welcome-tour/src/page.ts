@@ -14,7 +14,7 @@ const deploy = `helm install hello-world --version 0.2.0 \\
   --namespace default \\
   -f https://raw.githubusercontent.com/cosmonic-labs/control-demos/refs/heads/main/hello-world/values.http-trigger.yaml`;
 const route = `helm upgrade cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \\
-  --version 1.0.0 \\
+  --version "$(helm get metadata cosmonic-control --namespace cosmonic-system | awk '/^VERSION:/ {print $2}')" \\
   --namespace cosmonic-system \\
   --reuse-values \\
   --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh' \\
@@ -126,7 +126,8 @@ export function renderPage() {
               <p>On the Quickstart’s local cluster, add Hello World to the Control chart’s <code>ingress.hosts</code>. The chart manages the route through Traefik to Envoy, including TLS under the 1.0 defaults.</p>
               <p>Check existing hosts with <code>helm get values cosmonic-control --namespace cosmonic-system -o yaml</code>. Helm replaces the host list, so include every existing host. This command keeps the welcome-tour host and adds Hello World; include any other hosts you have too:</p>
               ${command('route-hello-world', 'Route Hello World', route)}
-              <p><code>--reuse-values</code> keeps your other settings, including the profile and console. The chart creates the Ingress in <code>cosmonic-system</code>, where Control’s Traefik watches for routes.</p>
+              <p><code>--version</code> reads your installed Control version, so only the hosts change. <code>--reuse-values</code> keeps your other settings, including the profile and console. The chart creates the Ingress in <code>cosmonic-system</code>, where Control’s Traefik watches for routes.</p>
+              <p class="note">Can’t upgrade the <code>cosmonic-control</code> release, for example because you installed with <code>cosmo control install</code>? Apply a standalone Ingress instead, as shown in <a href="${repo}/blob/main/hello-world/README.md#if-you-cant-upgrade-the-control-release">If you can’t upgrade the Control release</a>. Its backend is <code>ingress-tls</code> on port 443, not <code>ingress</code> on port 80.</p>
               <p>Open <a href="http://hello-world.localhost.cosmonic.sh" target="_blank" rel="noopener noreferrer">http://hello-world.localhost.cosmonic.sh<span class="sr-only"> (new tab)</span></a> to see the greeting.</p>
               <p class="note">The hostname resolves to <code>127.0.0.1</code> and uses the Quickstart’s port 80 mapping to Traefik. For another cluster, follow the <a href="${repo}/blob/main/hello-world/README.md#route-and-open-hello-world">Hello World routing instructions</a> and the <a href="${quickstart}">Quickstart’s ingress setup</a>.</p>
             </div>

@@ -76,7 +76,7 @@ We will use the Argo Application CRD manifests in this directory to define deplo
 * A Cosmonic Control HostGroup
 * A Hello World Wasm component
 
-The sources for Cosmonic Control and the HostGroup are their Helm charts, both pinned to `1.0.0` by `spec.source.targetRevision`. Each Application selects the chart's packaged `values.local.yaml` through `spec.source.helm.valueFiles` for this single-node cluster. The local profiles run one replica of each service and disable high-availability scheduling constraints; Nexus data is lost when its pod restarts. The Control Application also sets `ingress.hosts` to route `hello.localhost.cosmonic.sh` through Traefik to Control's Envoy service.
+The sources for Cosmonic Control and the HostGroup are their Helm charts, both pinned to `1.0.2` by `spec.source.targetRevision`. Each Application selects the chart's packaged `values.local.yaml` through `spec.source.helm.valueFiles` for this single-node cluster. The local profiles run one replica of each service and disable high-availability scheduling constraints; Nexus data is lost when its pod restarts. The Control Application also sets `ingress.hosts` to route `hello.localhost.cosmonic.sh` through Traefik to Control's Envoy service.
 
 Apply the manifests for those first:
 

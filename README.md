@@ -40,15 +40,15 @@ For other local Kubernetes environments (k3d, k3s), cloud clusters, and producti
 Pull both Cosmonic Control 1.0 charts to extract their packaged local profiles:
 
 ```shell
-helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.0 --untar
-helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.0 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control --version 1.0.2 --untar
+helm pull oci://ghcr.io/cosmonic/cosmonic-control-hostgroup --version 1.0.2 --untar
 ```
 
 Install with the local profile, which runs one replica of each service on the single-node cluster. This profile is for demos and development; Nexus data is lost when its pod restarts. Enable the console and its ingress:
 
 ```shell
 helm install cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   --create-namespace \
   -f cosmonic-control/values.local.yaml \
@@ -62,12 +62,12 @@ Deploy a host group, which manages the hosts that run workloads:
 
 ```shell
 helm install hostgroup oci://ghcr.io/cosmonic/cosmonic-control-hostgroup \
-  --version 1.0.0 \
+  --version 1.0.2 \
   --namespace cosmonic-system \
   -f cosmonic-control-hostgroup/values.local.yaml
 ```
 
-The install above routes the welcome tour. To add a demo to an existing installation, apply an Ingress that sends its hostname through Traefik to Control's Envoy service, as shown in the [Hello World routing instructions](hello-world/README.md#route-and-open-hello-world). `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
+The install above routes the welcome tour. To add a demo to an existing installation, add its hostname to the Control chart's `ingress.hosts` at your installed version, as shown in the [Hello World routing instructions](hello-world/README.md#route-and-open-hello-world). If you can't upgrade the Control release, apply a standalone Ingress to Envoy's `ingress-tls` Service instead, as described in [If you can't upgrade the Control release](hello-world/README.md#if-you-cant-upgrade-the-control-release). `*.localhost.cosmonic.sh` resolves to `127.0.0.1`, so no `/etc/hosts` edits are required.
 
 The local install above enables the read-only [Control console](http://console.localhost.cosmonic.sh). For the admin password, the port-forward alternative, and the tour deployment, follow the [welcome tour README](welcome-tour/README.md).
 
@@ -92,6 +92,39 @@ This repository includes...
 ### Configuration
 
 - `kind-config.yaml`: Configuration file for local Kubernetes clusters with [`kind`](https://kind.sigs.k8s.io/)
+
+## Publish a component
+
+The `components` workflow ([`.github/workflows/components.yml`](.github/workflows/components.yml)) builds `blobstore-nats`, `hello-world`, `hono-swagger-ui`, `http-server` and `welcome-tour`, the components listed in [`.github/components.json`](.github/components.json). `blobby` and `petstore-mcp` deploy images built elsewhere.
+
+The image tag in a component's `values.http-trigger.yaml` is its release version. On every pull request that touches a component, the workflow builds it, validates it with `wasm-tools`, checks that it still exports its HTTP handler, and generates an SBOM. When a merge to `main` bumps a component's tag, the workflow does the following:
+
+1. Publishes the component to that tag in GHCR.
+2. Attaches a signed build provenance attestation and an SPDX SBOM attestation.
+3. Pulls the image back, checks that the bytes match the build, and verifies both attestations with `gh attestation verify`.
+
+The workflow never overwrites a published version. A pull request fails in either of these cases:
+
+- It changes a component's source but keeps a tag that's already published. Changes to `README.md`, `values.http-trigger.yaml`, `manifests/` and `images/` don't need a bump.
+- Any file in the repository, such as a manifest, the chart's test values or a README, names the component's image at a different tag.
+
+To release a change to a component:
+
+1. Bump the tag in its `values.http-trigger.yaml` and everywhere else the old tag appears. `git grep <image>:` lists every place.
+2. Open a pull request and merge it.
+
+To run the same checks locally, from the repository root:
+
+```shell
+node .github/scripts/components/release.mjs plan
+node .github/scripts/components/release.mjs check welcome-tour --base origin/main
+```
+
+To add a component, list it in `.github/components.json` and add its directory to the workflow's `paths` filters. The `plan` job fails if a directory is missing. To check that a published image came from this repository:
+
+```shell
+gh attestation verify oci://ghcr.io/cosmonic-labs/components/welcome-tour:<tag> --repo cosmonic-labs/control-demos
+```
 
 ## Makefile
 

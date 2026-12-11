@@ -1,6 +1,6 @@
 {
   "name": "cosmonic-control-welcome-tour",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The self-contained welcome tour for Cosmonic Control 1.0.",
   "main": "dist/index.bundled.js",
   "scripts": {

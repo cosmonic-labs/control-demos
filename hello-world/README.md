@@ -68,14 +68,45 @@ Check the existing hosts first with `helm get values cosmonic-control --namespac
 
 ```shell
 helm upgrade cosmonic-control oci://ghcr.io/cosmonic/cosmonic-control \
-  --version 1.0.0 \
+  --version "$(helm get metadata cosmonic-control --namespace cosmonic-system | awk '/^VERSION:/ {print $2}')" \
   --namespace cosmonic-system \
   --reuse-values \
   --set 'ingress.hosts[0].host=welcome-tour.localhost.cosmonic.sh' \
   --set 'ingress.hosts[1].host=hello-world.localhost.cosmonic.sh'
 ```
 
-`--reuse-values` preserves the installation's other settings, including its profile and console configuration. The chart manages the Ingress in the Control release namespace even though the workload is in `default`.
+`--version` reads the installed chart version, so this command changes only the hosts and never upgrades or downgrades Control. `--reuse-values` preserves the installation's other settings, including its profile and console configuration. The chart manages the Ingress in the Control release namespace even though the workload is in `default`.
+
+### If you can't upgrade the Control release
+
+Skip the `helm upgrade` above if you shouldn't change the `cosmonic-control` release. For example, if you installed with `cosmo control install`, cosmo reapplies its own values on its next upgrade, and a host added with `--reuse-values` would disappear. Instead, apply a standalone Ingress in `cosmonic-system`. It sends Hello World's hostname through Traefik's `web` entrypoint to Envoy's TLS Service, `ingress-tls` on port 443:
+
+```shell
+kubectl apply -f - <<'EOF'
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hello-world
+  namespace: cosmonic-system
+  annotations:
+    kubernetes.io/ingress.class: traefik
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  rules:
+    - host: hello-world.localhost.cosmonic.sh
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ingress-tls
+                port:
+                  number: 443
+EOF
+```
+
+Use `ingress-tls`, not `ingress`. In Control 1.0.2 and later, Envoy serves only TLS and the `ingress` Service has no port 80. Only `ingress-tls` carries the annotations that tell Traefik to connect to Envoy over TLS. `kubectl` warns that the `kubernetes.io/ingress.class` annotation is deprecated. Keep it anyway: Control's Traefik is namespaced by default and can't read IngressClasses, so it uses the annotation to select the route. To remove the route later, run `kubectl delete ingress hello-world --namespace cosmonic-system`.
 
 Open [http://hello-world.localhost.cosmonic.sh](http://hello-world.localhost.cosmonic.sh), or send a request:
 
@@ -91,7 +122,7 @@ In addition to the standard elements of a Rust project, the template directory i
 
 - `wit/`: Directory for WebAssembly Interface Type (WIT) packages that define interfaces
 
-There is also a GitHub Workflow `hello-world.yml` in the `.github/workflows` directory at the root of `control-demos` that is triggered on release. This workflow uses the [`setup-wash` GitHub Action](https://github.com/wasmCloud/setup-wash-action) to build the component and push an OCI artifact to GHCR. The workflow should work in your own fork and can be adapted for other Rust-based Wasm components with minimal changes. 
+There is also a GitHub Workflow `hello-world.yml` in the `.github/workflows` directory at the root of `control-demos` that is triggered on release. This workflow uses the [`setup-wash` GitHub Action](https://github.com/wasmCloud/setup-wash-action) to build the component and push an OCI artifact to GHCR. The workflow should work in your own fork and can be adapted for other Rust-based Wasm components with minimal changes. The [Argo CD tutorial](../integrations/argo-cd/README.md) uses it. In `cosmonic-labs/control-demos` itself, Hello World is published by the `components` workflow when its image tag is bumped; see [Publish a component](../README.md#publish-a-component).
 
 ## Build Dependencies
 
